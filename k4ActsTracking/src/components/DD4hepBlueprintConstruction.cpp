@@ -640,34 +640,34 @@ namespace {
     }
   }
 
-  /// Build a grouped barrel blueprint node from a raw builder chain.
-  ///
-  /// Owns the single repeated builder chain for grouped barrel construction.
-  /// All five grouped barrel call sites delegate here.
-  ///
-  /// @param builder   Blueprint builder driving the construction
-  /// @param container Name of the DetElement containing the barrel layers
-  /// @param filter    Regex selecting the layer DetElements
-  /// @param axes      Sensor coordinate axes for the barrel
-  /// @param envelope  Extent envelope applied to the resulting volume
-  /// @param material  If set, designate the inner cylinder of every barrel
-  ///                  layer as a material receiver
-  ///
-  /// @returns The barrel blueprint node
-  std::shared_ptr<ContainerBlueprintNode>
-  makeGroupedBarrel(ActsPlugins::DD4hep::BlueprintBuilder& builder, const std::string& container,
-                    const std::regex& filter, AxisDefinition axes, const Acts::ExtentEnvelope& envelope,
-                    const std::optional<LayerMaterial>& material = std::nullopt) {
-    return builder.layers()
-        .barrel()
-        .setSensorAxes(std::move(axes))
-        .setLayerFilter(filter)
-        .setContainer(container)
-        .setEnvelope(envelope)
-        .setAttachmentStrategy(Acts::VolumeAttachmentStrategy::First)
-        .onLayer(designateLayers(material, Acts::CylinderVolumeBounds::Face::InnerCylinder, container, unsetXYCoG))
-        .build();
-  }
+/// Build a grouped barrel blueprint node from a raw builder chain.
+///
+/// Owns the single repeated builder chain for grouped barrel construction.
+/// All five grouped barrel call sites delegate here.
+///
+/// @param builder   Blueprint builder driving the construction
+/// @param container Name of the DetElement containing the barrel layers
+/// @param filter    Regex selecting the layer DetElements
+/// @param axes      Sensor coordinate axes for the barrel
+/// @param envelope  Extent envelope applied to the resulting volume
+/// @param material  If set, designate the inner cylinder of every barrel
+///                  layer as a material receiver
+///
+/// @returns The barrel blueprint node
+std::shared_ptr<ContainerBlueprintNode> makeGroupedBarrel(ActsPlugins::DD4hep::BlueprintBuilder& builder,
+                                                          const std::string& container, const std::regex& filter,
+                                                          AxisDefinition axes, const Acts::ExtentEnvelope& envelope,
+                                                          const std::optional<LayerMaterial>& material = std::nullopt) {
+  return builder.layers() 
+      .barrel() 
+      .setSensorAxes(std::move(axes))
+      .setLayerFilter(filter)
+      .setContainer(container)
+      .setEnvelope(envelope)
+      .setAttachmentStrategy(Acts::VolumeAttachmentStrategy::First)
+      .onLayer(designateLayers(material, Acts::CylinderVolumeBounds::Face::InnerCylinder, container, unsetXYCoG))
+      .build();
+}
 
   /// Make a barrel blueprint node for a generic cylindrical detector.
   ///
@@ -1252,6 +1252,42 @@ namespace CLD_o2_v07 {
     Blueprints::addCaloEndcap(world, calo, /*positive=*/true);
   }
 } // namespace CLD_o2_v07
+
+namespace ALFA_o1_v00 {
+  void populateBlueprint(const std::string& detName, Acts::Blueprint& root,
+                         ActsPlugins::DD4hep::BlueprintBuilder& builder, const IActsGeoSvc::CaloFaceSurfaces& calo) {
+    // VTX layers are DetElements "layer_<L>_1", OTBar layers "layer_<L>_0":
+    // the regex below match both.
+    const auto alfaLayerFilter = std::regex{"layer_\\d+_\\d+"};
+
+    auto buildTrackers = [&](ContainerBlueprintNode& outer) {
+      Blueprints::addCylindricalBeampipe(outer);          // empty r < 10 mm volume, as for CLD/ILD/MAIA
+
+      outer.addChild(                                     // vertex: one ACTS layer per layer_<L>_1
+          Blueprints::makeGroupedBarrel(builder, "VTX", alfaLayerFilter, "XYZ", Blueprints::kBarrelEnvelope));
+
+      outer.addChild(                                     // outer tracker: one ACTS layer per layer_<L>_0
+          Blueprints::makeGroupedBarrel(builder, "OTBar", alfaLayerFilter, "XYZ", Blueprints::kBarrelEnvelope));
+    };
+
+    if (calo.empty()) {                                   // no calo faces found (or --noCalo)
+      auto& outer = root.addCylinderContainer(detName, AxisR);
+      buildTrackers(outer);
+      return;
+    }
+
+    // With calo faces: same z-stack as CLD
+    auto& world = root.addCylinderContainer(detName, AxisZ);
+    Blueprints::addCaloEndcap(world, calo, /*positive=*/false);
+    auto& central = world.addCylinderContainer(detName + "Central", AxisR);
+    buildTrackers(central);
+    if (!calo.barrelFaces.empty()) {
+      Blueprints::addCaloBarrel(central, calo);
+    }
+    Blueprints::addCaloEndcap(world, calo, /*positive=*/true);
+  }
+} // namespace ALFA_o1_v00
+
 } // namespace FCCee
 
 namespace LUXE {

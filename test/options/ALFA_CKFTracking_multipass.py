@@ -19,21 +19,21 @@
 
 """
 ACTS (k4ActsTracking) tracking for ALFA, built with make_multipass_tracking from
-k4ActsTracking/test/options/_ckf_helpers.py (copy that file next to this one).
+k4ActsTracking/test/options/_ckf_helpers.py 
 
-Every pass runs  CKF -> GreedyAmbiguityResolutionAlg ; later passes only see the hits
+Every pass runs CKF -> GreedyAmbiguityResolutionAlg ; later passes only see the hits
 not used by earlier passes. The final collection is ACTSTracks.
 
 Passes (env ACTS_SEED_IN, comma-separated, run in that order):
-  otbar      (default) seed on the inner two OTBar double layers, where the ~1 m lever arm
+  otbar     (default) seed on the inner two OTBar double layers, where the ~1 m lever arm
              measures the momentum, then two-way CKF: outward through the outer OTBar,
              then back inward through the VTX to the IP.
   vtx        seed in the VTX (the setup of the first test, plus ambiguity resolution and an
              absolute q/p seed error, since VTX seeds can't measure the momentum of a stiff track).
-  otbar,vtx  both: VTX pass on the hits the OTBar pass left (e.g. forward muons).
+  otbar,vtx  both: VTX pass on the hits the OTBar pass left.
 
 Other env overrides:
-  ACTS_INPUT, ACTS_OUTPUT, ACTS_NEVT, ACTS_DUMP_OBJ   as before
+  ACTS_INPUT, ACTS_OUTPUT, ACTS_NEVT, ACTS_DUMP_OBJ
   ACTS_TWOWAY=0            switch off the two-way CKF in the otbar pass (to see what it adds)
   ACTS_VTX_QOP_ERR=<1/GeV> absolute q/p error for VTX seeds (default 0.1/GeV; 0 = old behaviour)
   ACTS_DEBUG=1             DEBUG output for the CKF algorithms (big logs; use with ACTS_NEVT)
@@ -54,10 +54,10 @@ from Gaudi.Configuration import INFO, DEBUG
 from k4FWCore import ApplicationMgr, IOSvc
 from Configurables import EventDataSvc, GeoSvc, ActsGeoSvc, CollectionMerger
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _ckf_helpers import CKFPass, make_multipass_tracking  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))) #lets the JO to import _ckf_helpers.py from the same directory as this field 
+from _ckf_helpers import CKFPass, make_multipass_tracking  
 
-tag = "Single_MuonMinus_100GeV_MDI_ECAL_TRACKER_VTX_matchedtoALFASteeringFile_nighlty"
+tag = "Single_MuonMinus_100GeV_MDI_ECAL_TRACKER_VTX"
 digiDir = "/afs/cern.ch/user/k/kenakkal/k4Reco/k4Reco/DDPlanarDigi"
 
 # ------------------------------------------------------------------ services
@@ -72,7 +72,7 @@ actsgeoservice = ActsGeoSvc("ActsGeoSvc")
 actsgeoservice.BuildCaloSurfaces = False   # tracker only for now
 actsgeoservice.MaterialMapFile = ""        # no material map yet
 actsgeoservice.UseDD4hepBField = False     # constant field, taken from DD4hep at the origin
-actsgeoservice.DumpVisualization = os.environ.get("ACTS_DUMP_OBJ", "0") == "1"
+actsgeoservice.DumpVisualization = os.environ.get("ACTS_DUMP_OBJ", "0") == "1" # turns the geomtery visulaization dump on/of using an environment variable ACTS_DUMP_OBJ=1
 actsgeoservice.ObjVisFileName = f"alfaActsGeometry_{tag}.obj"
 actsgeoservice.OutputLevel = INFO
 
@@ -92,10 +92,10 @@ relMerger.OutputCollection = "AllTrackerHitRelations"
 # ------------------------------------------------------------------ settings shared by all passes
 COMMON = dict(
     RunCKF=True,
-    CKF_Chi2CutOff=30,                 # CLD tuned value (the first test used 10)
-    CKF_NumMeasurementsCutOff=1,       # best hit per surface
-    TrackSelector_MinMeasurements=4,
-    SeedFinding_SigmaScattering=50,
+    CKF_Chi2CutOff=30,                 # CLD tuned value 
+    CKF_NumMeasurementsCutOff=1,       # keeps only the single best hit on each detector layer; with N=1,CKF will not branch on multiple hits on teh same layer. Current setting is sensible when hit occupancy is low, by may need to be increased (2-3) if loss in efficiency is observed in busy environments
+    TrackSelector_MinMeasurements=4,   # min number of hits on the track to be kept after the CKF; 4 is the usual min for a meaniful track: seed + 1 confimed hit, enough constraints for a reliable fit and cuts out fakes 
+    SeedFinding_SigmaScattering=50,    # sets how far apart the angles of a seed's three hits are allowed to be
     SeedFinding_RadLengthPerSeed=0.1,
     ExtrapolateToCalo=False,           # no calo surfaces built
     OutputLevel=DEBUG if os.environ.get("ACTS_DEBUG", "0") == "1" else INFO,
